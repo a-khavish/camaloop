@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A virtual camera no longer comes out blue in Chromium and the applications
+  built on it. Camaloop wrote every frame as V4L2 `RGB3`; Chromium reads an
+  `RGB3` frame as though it were `BGR3`, which swaps red and blue and leaves
+  skin tones blue. Frames now go out as `YU12` by default, which no consumer
+  reads the wrong way round.
+- `VIDIOC_S_FMT` writes back the format the driver settled on, which need not
+  be the one it was asked for. That answer was read for the geometry and
+  ignored for the format, so a device that chose something else was then sent
+  bytes in the format Camaloop had wanted. It is now believed, and a format
+  Camaloop cannot produce is refused with a message rather than written blind.
+- The YUV output is in the television range (luma 16-235, chroma 16-240) that
+  a consumer assumes, instead of the full 0-255 one, so blacks are no longer
+  crushed and highlights no longer blown.
+
+### Added
+
+- **What a virtual camera is fed**, on the Settings tab: `YU12`, `YUYV`,
+  `RGB3`, `BGR3`, or let Camaloop choose. Remembered between sessions, and a
+  change takes hold within a frame or two without stopping the share.
+- The badge on the preview names the format going out, after the device has
+  had its say on it.
+
 ## 1.0.0
 
 The first release.

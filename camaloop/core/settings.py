@@ -46,6 +46,7 @@ DEFAULTS: Dict[str, Any] = {
     "last_effects": {},           # the effect settings themselves
     "last_source": "",            # the source that was in use
     "capture_folder": "",         # empty means Videos, or home
+    "output_format": "auto",      # the pixel format sent to a virtual camera
 }
 
 

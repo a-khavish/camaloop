@@ -62,9 +62,10 @@ class StudioTab(QWidget):
     live_changed = pyqtSignal(bool)
     recording_changed = pyqtSignal(bool)
 
-    def __init__(self, pipeline: Pipeline, parent=None):
+    def __init__(self, pipeline: Pipeline, settings=None, parent=None):
         super().__init__(parent)
         self.pipeline = pipeline
+        self.settings = settings
         self.engine: Optional[Engine] = None
         self._last_frame: Optional[np.ndarray] = None
         self._cameras: List[v4l2.VideoDevice] = []
@@ -552,9 +553,10 @@ class StudioTab(QWidget):
 
     def _on_stats(self, stats: dict) -> None:
         if stats.get("width"):
-            self.preview.set_badge(
-                f"{stats['width']}x{stats['height']}  {stats['fps']:.0f} fps"
-            )
+            badge = f"{stats['width']}x{stats['height']}  {stats['fps']:.0f} fps"
+            if stats.get("format"):
+                badge += f"  {stats['format']}"
+            self.preview.set_badge(badge)
         self.stats = stats
 
     def _on_failure(self, message: str) -> None:
@@ -587,9 +589,22 @@ class StudioTab(QWidget):
             )
             return
         currently_live = self.live_button.text() == "Stop sharing"
-        self.engine.set_output(path, not currently_live)
+        self.engine.set_output(path, not currently_live, self.chosen_format())
         if currently_live:
             self.log.emit(f"Stopped sharing to {path}.")
+
+    def chosen_format(self) -> str:
+        """The pixel format a virtual camera should be fed in."""
+        if self.settings is None:
+            return v4l2.AUTO
+        return self.settings["output_format"] or v4l2.AUTO
+
+    def apply_output_format(self, code: str) -> None:
+        """Called when the choice changes on the Settings tab."""
+        if self.engine is not None:
+            # The format is settled when the device is opened, so a running
+            # output reopens itself on the next frame.
+            self.engine.set_output_format(code or v4l2.AUTO)
 
     def _toggle_compare(self, on: bool) -> None:
         self.before.setVisible(on)

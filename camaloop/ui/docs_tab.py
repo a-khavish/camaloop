@@ -260,6 +260,23 @@ reboot writes them into `/etc/modprobe.d/camaloop.conf` so they come back.
 A camera that another program has open cannot be removed; the list marks those
 as in use. On v4l2loopback older than 0.13 every change reloads the driver, so
 all virtual cameras must be idle at that moment.
+
+## What the camera is fed
+A virtual camera converts nothing. The bytes Camaloop writes are the bytes the
+other application reads, so both ends have to agree on what they mean, and not
+every application agrees. "What a virtual camera is fed" on the Settings tab
+chooses between them:
+
+- `YU12` - YUV 4:2:0. Read correctly by everything. This is what Camaloop
+  settles on by itself, and the one to use unless something needs otherwise.
+- `YUYV` - YUV 4:2:2. Full vertical colour; what most real webcams send.
+- `RGB3` - RGB, 24 bits a pixel. No colour loss at all, but Chromium reads a
+  V4L2 `RGB3` frame as though it were `BGR3`.
+- `BGR3` - the same with red and blue the other way round, for a consumer that
+  swaps them.
+
+While the camera is being shared, the badge on the preview shows which of
+these is in use, after the device has had its say.
 """),
 
     ("When something goes wrong", """
@@ -267,6 +284,20 @@ all virtual cameras must be idle at that moment.
 Only one program can hold a camera at a time, so close anything else using it.
 If it is refused outright, add yourself to the video group and log back in:
 `sudo usermod -aG video $USER`
+
+## The picture is blue in the other application
+Faces look blue, the sky looks orange, red and blue have swapped: that
+application is reading an `RGB3` frame as though it were `BGR3`. Chromium does
+this, and so does everything built on it, which covers Chrome, Edge, Electron
+apps and a good many desktop meeting clients. Nothing is wrong with the frame
+itself - the preview is the proof - and nothing in that application can be set
+to correct it.
+
+Open the Settings tab and, under "What a virtual camera is fed", choose `YU12`.
+It carries no byte order to disagree about. `BGR3` fixes it too, by swapping
+the channels to match what the application expects, but only for applications
+that get it wrong. The change takes hold within a frame or two; there is no
+need to stop sharing first.
 
 ## The virtual camera is missing from another app
 Restart that application - most look for cameras only when they start. On

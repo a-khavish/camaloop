@@ -52,6 +52,16 @@ class Storing(InATemporaryHome):
         self.assertEqual(store["close_action"], "ask")
         self.assertTrue(store["lock_window"])
 
+    def test_the_virtual_camera_format_starts_out_automatic(self):
+        from camaloop.core import v4l2
+
+        store = self.module.Settings()
+        self.assertEqual(store["output_format"], v4l2.AUTO)
+
+    def test_the_virtual_camera_format_is_remembered(self):
+        self.module.Settings()["output_format"] = "YU12"
+        self.assertEqual(self.module.Settings()["output_format"], "YU12")
+
     def test_a_change_is_written_straight_away(self):
         store = self.module.Settings()
         store["close_action"] = "tray"

@@ -120,8 +120,9 @@ Wayland, and ffmpeg's X11 grabber on X11.
 saved from inside the app, with every effect already applied.
 
 **Manage virtual cameras.** Create them, rename them, set their frame rate and
-fixed size, give them a standby image, remove them, and keep them across
-reboots. Nothing has to be done in a terminal.
+fixed size, give them a standby image, choose the pixel format they are fed
+in, remove them, and keep them across reboots. Nothing has to be done in a
+terminal.
 
 ---
 
@@ -914,6 +915,28 @@ in a terminal turns up without pressing anything. To see what it can find:
 ```bash
 camaloop --list-devices
 ```
+
+**The picture is blue in the other app.** Faces look blue, red and blue have
+swapped, and the preview inside Camaloop is fine. That app is reading an
+`RGB3` frame as though it were `BGR3`. Chromium does this, and so does
+everything built on it - Chrome, Edge, Electron apps, and a good many desktop
+meeting clients. Nothing in that app can be set to correct it.
+
+On the **Settings** tab, under *What a virtual camera is fed*, choose `YU12`:
+YUV carries no byte order for the two ends to disagree about. `BGR3` fixes it
+as well, by swapping the channels to match what the app expects, but only for
+the apps that get it wrong. The change takes hold within a frame or two, with
+no need to stop sharing first, and the badge on the preview shows which format
+is going out.
+
+The setting offers four:
+
+| | |
+|---|---|
+| `YU12` | YUV 4:2:0. Read correctly everywhere; what Camaloop picks by itself |
+| `YUYV` | YUV 4:2:2. Full vertical colour, as most real webcams send |
+| `RGB3` | RGB, no colour loss, but Chromium reads it as BGR |
+| `BGR3` | `RGB3` with red and blue the other way round |
 
 **The virtual camera does not appear in another app.** Restart that app. If it
 is Chrome, Zoom or Teams, make sure the camera was created with *Announce as a
