@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.1
+
+### Fixed
+
+- A pip install into a virtual environment could not open its window, and
+  stopped with "Could not load the Qt platform plugin xcb". The
+  `opencv-python` wheel carries its own copy of Qt, whose plugins shadow the
+  ones PyQt5 brings. The requirement is now `opencv-python-headless`, which
+  drops nothing but OpenCV's own windowing, and Camaloop never used that. A
+  distribution's `python3-opencv` was never affected.
+- The test workflow installs from `requirements.txt` rather than a list of
+  its own, so what is tested is what an install actually gets. That gap is
+  why the clash above reached a release.
+
 ## 1.1.0
 
 ### Fixed
