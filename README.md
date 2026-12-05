@@ -36,9 +36,9 @@ out of something like this. Expect to meet a rough edge.
 
 **It needs OpenCV 4, not OpenCV 5.** Version 5 removed the face detector
 Hide faces and Face warp are built on. Camaloop asks pip for
-`opencv-python>=4.5,<5` so a fresh install gets a working one, and if you end
-up on version 5 anyway the face effects grey themselves out and say why rather
-than quietly finding nobody.
+`opencv-python-headless>=4.5,<5` so a fresh install gets a working one, and if
+you end up on version 5 anyway the face effects grey themselves out and say why
+rather than quietly finding nobody.
 
 **Virtual cameras need the `v4l2loopback` kernel module.** Without it Camaloop
 still runs - you can preview every effect, take photos and record video - but
@@ -498,9 +498,13 @@ python3 -m venv ~/.venvs/camaloop
 ~/.venvs/camaloop/bin/python run.py
 ```
 
-`requirements.txt` pins `opencv-python>=4.5,<5` on purpose. A plain
+`requirements.txt` pins `opencv-python-headless>=4.5,<5` on purpose. A plain
 `pip install opencv-python` now gets version 5, which removed the face
-finder - see [Requirements](#requirements).
+finder - see [Requirements](#requirements). It is the headless build because
+the ordinary wheel ships a second copy of Qt, and in a virtual environment its
+plugins shadow PyQt5's. The window then refuses to open, with "Could not load
+the Qt platform plugin xcb". Headless drops only OpenCV's own windowing, which
+Camaloop never uses.
 
 pip's PyQt5 brings its own copy of Qt, tens of megabytes of it, and it will
 not match the Qt your desktop is using. Your distribution's `python3-pyqt5`
@@ -619,9 +623,10 @@ rm -rf ~/.config/camaloop
 - Linux with Video4Linux, Python 3.8 or newer
 - PyQt5, OpenCV 4 (`cv2`) and NumPy. **Not OpenCV 5** - version 5
   removed the face finder every face effect depends on, so the
-  requirement is `opencv-python>=4.5,<5`. Every distribution's own
+  requirement is `opencv-python-headless>=4.5,<5`. Every distribution's own
   `python3-opencv` package is still version 4; only a plain
-  `pip install opencv-python` would now pull version 5
+  `pip install opencv-python` would now pull version 5. Headless keeps
+  OpenCV's bundled Qt from shadowing PyQt5's inside a virtual environment
 - The `v4l2loopback` kernel module, for virtual cameras
 - Optional: `mediapipe`, for background replacement without a green screen and
   for precise face tracking. Face detection itself needs nothing extra -

@@ -321,7 +321,7 @@ make_venv() {
   # "~=4.5" is the same requirement as ">=4.5,<5" without a "<" in it: the
   # list is expanded unquoted into the pip command below, and a reader
   # should not have to work out whether that would redirect.
-  for pair in "PyQt5:PyQt5" "cv2:opencv-python~=4.5" "numpy:numpy" "PIL:Pillow"; do
+  for pair in "PyQt5:PyQt5" "cv2:opencv-python-headless~=4.5" "numpy:numpy" "PIL:Pillow"; do
     local module="${pair%%:*}" package="${pair#*:}"
     "$py" -c "import $module" >/dev/null 2>&1 || wanted="$wanted $package"
   done

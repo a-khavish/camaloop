@@ -38,7 +38,10 @@ jobs:
       - name: Python packages
         run: |
           python -m pip install --upgrade pip
-          python -m pip install PyQt5 "opencv-python-headless<5" numpy Pillow
+          # From requirements.txt, not a list of its own: the reason the Qt
+          # plugin clash reached a release is that this job installed the
+          # headless build while the file asked for the ordinary one.
+          python -m pip install -r requirements.txt Pillow
 
       - name: Every effect over a frame
         run: python tools/selftest.py

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "camaloop"
-version = "1.1.0"
+version = "1.1.1"
 description = "One camera in, any camera out - live camera effects and virtual cameras for Linux"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -21,7 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "PyQt5>=5.15",
-    "opencv-python>=4.5,<5",
+    "opencv-python-headless>=4.5,<5",
     "numpy>=1.20",
 ]
 
