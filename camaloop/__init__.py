@@ -20,4 +20,4 @@ Live camera effects and virtual camera management for Linux.
 
 MOTTO = "One camera in, any camera out."
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
