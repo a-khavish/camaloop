@@ -8,11 +8,17 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.11", "3.13"]
+        include:
+          # setup-python builds no 3.9 for the ubuntu-latest image, which is
+          # now 26.04, so that leg names the newest image it does build it
+          # for. The rest follow ubuntu-latest.
+          - { python: "3.9", image: ubuntu-24.04 }
+          - { python: "3.11", image: ubuntu-latest }
+          - { python: "3.13", image: ubuntu-latest }
     steps:
       - uses: actions/checkout@v4
 
