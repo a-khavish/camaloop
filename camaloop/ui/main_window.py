@@ -141,7 +141,7 @@ class MainWindow(QMainWindow):
             if saved:
                 self.pipeline.restore(saved)
 
-        self.studio = StudioTab(self.pipeline)
+        self.studio = StudioTab(self.pipeline, self.settings)
         self.studio.capture_folder = lambda: self.settings["capture_folder"]
         self.devices = DevicesTab()
         self.docs = DocsTab()
@@ -160,6 +160,8 @@ class MainWindow(QMainWindow):
         self.settings_tab.log.connect(self.write_log)
         self.settings_tab.lock_changed.connect(self.apply_window_lock)
         self.settings_tab.tray_changed.connect(self.apply_tray)
+        self.settings_tab.output_format_changed.connect(
+            self.studio.apply_output_format)
         self._tray = None
         self._really_quit = False
 

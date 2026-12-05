@@ -28,7 +28,7 @@ import numpy as np
 from PyQt5.QtCore import QThread, pyqtSignal
 
 from .effects import Pipeline, test_pattern
-from .v4l2 import V4L2Output, V4L2OutputError
+from .v4l2 import AUTO, V4L2Output, V4L2OutputError
 
 
 @dataclass
@@ -60,6 +60,7 @@ class Engine(QThread):
         self._running = False
         self._want_output = False
         self._output_path = ""
+        self._output_format = AUTO
         self._output: Optional[V4L2Output] = None
         self._send_raw = False
         self._paused = False
@@ -85,10 +86,22 @@ class Engine(QThread):
         with self._lock:
             return self._source
 
-    def set_output(self, path: str, enabled: bool) -> None:
+    def set_output(self, path: str, enabled: bool, pixel_format: str = "") -> None:
         with self._lock:
             self._output_path = path
             self._want_output = enabled
+            if pixel_format:
+                self._output_format = pixel_format
+
+    def set_output_format(self, pixel_format: str) -> None:
+        """Change the format frames are written in.
+
+        The format is fixed when the device is opened, so a change while the
+        camera is already shared is picked up by reopening it on the next
+        frame.
+        """
+        with self._lock:
+            self._output_format = pixel_format or AUTO
 
     def set_preview_raw(self, enabled: bool) -> None:
         with self._lock:
@@ -242,6 +255,7 @@ class Engine(QThread):
                         "effects": self.pipeline.active_count(),
                         "streaming": self._output is not None,
                         "output": self._output.path if self._output else "",
+                        "format": self._output.format.code if self._output else "",
                     }
                 )
                 last_stats = now
@@ -316,6 +330,7 @@ class Engine(QThread):
         with self._lock:
             want = self._want_output
             path = self._output_path
+            pixel_format = self._output_format
 
         if not want:
             if self._output is not None:
@@ -325,8 +340,8 @@ class Engine(QThread):
         h, w = frame.shape[:2]
         if self._output is not None and (
             self._output.path != path
-            or self._output.width != w
-            or self._output.height != h
+            or not self._output.accepts(w, h)
+            or self._output.requested_format != pixel_format
         ):
             self._close_output()
 
@@ -334,9 +349,11 @@ class Engine(QThread):
             if not path:
                 return
             try:
-                self._output = V4L2Output(path, w, h)
+                self._output = V4L2Output(path, w, h, pixel_format)
                 self.output_changed.emit(True, path)
-                self.notice.emit(f"Streaming {w}x{h} to {path}.")
+                self.notice.emit(
+                    f"Streaming {self._output.describe()} to {path}."
+                )
             except V4L2OutputError as exc:
                 with self._lock:
                     self._want_output = False
@@ -345,7 +362,9 @@ class Engine(QThread):
                 return
 
         try:
-            self._output.send(self._to_rgb(frame))
+            # BGR, straight from OpenCV: the output knows which format the
+            # device agreed to and converts into it itself.
+            self._output.send(frame)
         except (V4L2OutputError, OSError) as exc:
             self._close_output()
             with self._lock:

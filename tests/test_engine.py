@@ -16,9 +16,11 @@
 """The capture thread, driven with the built-in test pattern."""
 
 import os
+import struct
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -171,6 +173,115 @@ class Sources(unittest.TestCase):
         engine.stop()
         engine.wait(3000)
         self.assertTrue(failures, "a missing file should be reported")
+
+
+class EchoingLoopback:
+    """A stand-in for the driver behind VIDIOC_S_FMT: it accepts whatever it
+    is offered and reports back exactly that. Only the ioctl is faked, so the
+    bytes the engine writes land in a real file and can be counted."""
+
+    def __init__(self):
+        self.offered = []
+
+    def __call__(self, fd, request, buf, mutate=False):
+        from camaloop.core import v4l2
+
+        width, height, pixfmt, field, _per_line, _size = struct.unpack_from(
+            "6I", buf, 8)
+        fmt = v4l2.format_for_value(pixfmt)
+        self.offered.append(v4l2.format_name(pixfmt))
+        struct.pack_into("6I", buf, 8, width, height, pixfmt, field,
+                         fmt.bytes_per_line(width),
+                         fmt.frame_bytes(width, height))
+        return 0
+
+
+class SendingToAVirtualCamera(unittest.TestCase):
+    """The format chosen in the interface is the one the frames go out in."""
+
+    WIDTH, HEIGHT = 320, 240
+
+    def setUp(self):
+        self.driver = EchoingLoopback()
+        patch = mock.patch("fcntl.ioctl", self.driver)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+        handle, self.device = tempfile.mkstemp(prefix="camaloop-fake-video")
+        os.close(handle)
+        self.addCleanup(os.unlink, self.device)
+
+        self.pipeline = Pipeline()
+        self.engine = Engine(self.pipeline)
+        self.notices = []
+        self.failures = []
+        self.engine.notice.connect(self.notices.append)
+        self.engine.failed.connect(self.failures.append)
+
+    def tearDown(self):
+        self.engine.stop()
+        self.engine.wait(4000)
+
+    def written(self) -> int:
+        return os.path.getsize(self.device)
+
+    def run_until(self, test, seconds=4.0):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            APP.processEvents()
+            if test():
+                return True
+            time.sleep(0.02)
+        return False
+
+    def start(self, pixel_format):
+        self.engine.configure(SourceSettings(
+            kind="pattern", width=self.WIDTH, height=self.HEIGHT, fps=30))
+        self.engine.set_output(self.device, True, pixel_format)
+        self.engine.start()
+        self.assertTrue(self.run_until(lambda: self.written() > 0),
+                        f"nothing was written: {self.failures} {self.notices}")
+
+    def test_the_frames_go_out_in_the_format_that_was_asked_for(self):
+        from camaloop.core import v4l2
+
+        for code in [fmt.code for fmt in v4l2.OUTPUT_FORMATS]:
+            with self.subTest(format=code):
+                self.tearDown()
+                self.setUp()
+                self.start(code)
+                self.assertEqual(self.driver.offered, [code])
+                frame = v4l2.output_format(code).frame_bytes(
+                    self.WIDTH, self.HEIGHT)
+                self.assertEqual(self.written() % frame, 0,
+                                 f"{self.written()} bytes is not whole frames "
+                                 f"of {frame}")
+                self.assertFalse(self.failures)
+
+    def test_the_format_is_named_in_the_log(self):
+        self.start("YUYV")
+        self.assertTrue(any("YUYV" in note for note in self.notices),
+                        f"the log never said which format: {self.notices}")
+
+    def test_changing_the_format_reopens_the_device(self):
+        from camaloop.core import v4l2
+
+        self.start("RGB3")
+        before = self.written()
+
+        self.engine.set_output_format("YU12")
+        self.assertTrue(
+            self.run_until(lambda: "YU12" in self.driver.offered),
+            f"the device was never asked for YU12: {self.driver.offered}")
+        self.assertTrue(self.run_until(lambda: self.written() > before))
+
+        # Everything after the change is YU12-sized, so the total is no
+        # longer a whole number of RGB3 frames.
+        rgb = v4l2.RGB24.frame_bytes(self.WIDTH, self.HEIGHT)
+        yuv = v4l2.YUV420.frame_bytes(self.WIDTH, self.HEIGHT)
+        self.assertEqual((self.written() - before) % yuv, 0)
+        self.assertEqual(before % rgb, 0)
+        self.assertFalse(self.failures)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,10 @@ back out.
 
     python3 tools/verify_pipeline.py [/dev/videoN]
     python3 tools/verify_pipeline.py --report      just the report
+    python3 tools/verify_pipeline.py --format YU12 one pixel format only
+
+Without --format the device is offered each format in turn, as the app does
+by default; the one it settled on is printed either way.
 
 Exit codes: 0 it works, 1 it does not, 2 nothing to test against.
 """
@@ -185,9 +189,19 @@ def main() -> int:
         return 1
 
     from camaloop.core import loopback
-    from camaloop.core.v4l2 import V4L2Output, V4L2OutputError
+    from camaloop.core.v4l2 import AUTO, V4L2Output, V4L2OutputError
 
     arguments = [a for a in sys.argv[1:] if a != "--report"]
+    pixel_format = AUTO
+    for index, argument in enumerate(list(arguments)):
+        if argument == "--format" and index + 1 < len(arguments):
+            pixel_format = arguments[index + 1]
+            arguments = arguments[:index] + arguments[index + 2:]
+            break
+        if argument.startswith("--format="):
+            pixel_format = argument.split("=", 1)[1]
+            arguments.remove(argument)
+            break
     report()
     if "--report" in sys.argv[1:]:
         return 0
@@ -208,19 +222,23 @@ def main() -> int:
     print(f"Testing the full path through {target}")
 
     # A frame split into three flat colours survives any pixel format the
-    # driver might negotiate, so the check stays meaningful either way.
+    # driver might negotiate, so the check stays meaningful either way. BGR
+    # order, which is what send() takes and what OpenCV produces.
     frame = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
     third = WIDTH // 3
-    frame[:, :third] = (220, 30, 30)  # red    (RGB order going out)
+    frame[:, :third] = (30, 30, 220)  # red
     frame[:, third : 2 * third] = (30, 200, 30)  # green
-    frame[:, 2 * third :] = (30, 30, 220)  # blue
+    frame[:, 2 * third :] = (220, 30, 30)  # blue
 
     try:
-        output = V4L2Output(target, WIDTH, HEIGHT)
+        output = V4L2Output(target, WIDTH, HEIGHT, pixel_format)
     except V4L2OutputError as exc:
         bad(str(exc))
         return 1
-    ok(f"Opened {target} for output at {output.width}x{output.height}")
+    ok(f"Opened {target} for output at {output.describe()}")
+    if output.negotiated:
+        note(f"{pixel_format} was offered; the device answered "
+             f"{output.format.code}, which is what was sent.")
 
     stop = threading.Event()
 
@@ -278,6 +296,10 @@ def main() -> int:
                 ok(label)
             else:
                 bad(f"{label} - colours did not survive the round trip")
+        if not all(passed for _label, passed in checks):
+            note(f"Sent as {output.format.code}. If red and blue have traded "
+                 "places, the reader disagrees about the byte order: try "
+                 "--format YU12.")
         if all(passed for _label, passed in checks):
             result = 0
     finally:

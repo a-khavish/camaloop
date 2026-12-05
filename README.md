@@ -120,8 +120,9 @@ Wayland, and ffmpeg's X11 grabber on X11.
 saved from inside the app, with every effect already applied.
 
 **Manage virtual cameras.** Create them, rename them, set their frame rate and
-fixed size, give them a standby image, remove them, and keep them across
-reboots. Nothing has to be done in a terminal.
+fixed size, give them a standby image, choose the pixel format they are fed
+in, remove them, and keep them across reboots. Nothing has to be done in a
+terminal.
 
 ---
 
@@ -914,6 +915,13 @@ in a terminal turns up without pressing anything. To see what it can find:
 ```bash
 camaloop --list-devices
 ```
+
+**The picture is blue in the other app.** Red and blue have swapped, and the
+preview inside Camaloop looks fine. That app is reading an `RGB3` frame as
+though it were `BGR3`. Chromium does this, and so does anything built on it.
+On the **Settings** tab, under *What a virtual camera is fed*, choose `YU12`.
+It takes hold within a frame or two, with no need to stop sharing, and the
+badge on the preview shows which format is going out.
 
 **The virtual camera does not appear in another app.** Restart that app. If it
 is Chrome, Zoom or Teams, make sure the camera was created with *Announce as a

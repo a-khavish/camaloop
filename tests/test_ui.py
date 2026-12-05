@@ -217,5 +217,87 @@ class TheIcon(unittest.TestCase):
         self.assertGreater(len(colours), 3)
 
 
+class TheOutputFormatSetting(unittest.TestCase):
+    """The control the blue-picture problem is fixed from."""
+
+    def setUp(self):
+        import importlib
+        import tempfile
+        from unittest import mock
+
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        patch = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.home.name})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+        from camaloop.core import settings as settings_module
+        self.settings_module = importlib.reload(settings_module)
+        from camaloop.ui import settings_tab as tab_module
+        importlib.reload(tab_module)
+
+        self.store = self.settings_module.Settings()
+        self.tab = tab_module.SettingsTab(self.store)
+        self.addCleanup(self.tab.deleteLater)
+
+    def buttons(self):
+        return {b.text(): b for b in self.tab.format_group.buttons()}
+
+    def test_it_starts_on_automatic(self):
+        from camaloop.core import v4l2
+
+        self.assertEqual(self.store["output_format"], v4l2.AUTO)
+        self.assertTrue(self.buttons()["Choose for me"].isChecked())
+
+    def test_every_format_the_app_can_send_is_offered(self):
+        from camaloop.core import v4l2
+
+        offered = set(self.buttons())
+        self.assertIn("Choose for me", offered)
+        for fmt in v4l2.OUTPUT_FORMATS:
+            self.assertIn(fmt.label, offered, f"{fmt.code} cannot be chosen")
+
+    def test_choosing_one_saves_it_and_says_so(self):
+        from camaloop.core import v4l2
+
+        heard = []
+        self.tab.output_format_changed.connect(heard.append)
+        self.buttons()[v4l2.YUV420.label].setChecked(True)
+        APP.processEvents()
+
+        self.assertEqual(heard, ["YU12"])
+        self.assertEqual(self.store["output_format"], "YU12")
+        self.assertEqual(self.settings_module.Settings()["output_format"], "YU12")
+
+    def test_every_choice_is_a_format_the_output_understands(self):
+        from camaloop.core import v4l2
+
+        for label, button in self.buttons().items():
+            with self.subTest(choice=label):
+                heard = []
+                self.tab.output_format_changed.connect(heard.append)
+                button.setChecked(True)
+                APP.processEvents()
+                self.tab.output_format_changed.disconnect()
+                if not heard:
+                    continue        # it was already the one selected
+                code = heard[-1]
+                self.assertTrue(
+                    code == v4l2.AUTO or v4l2.output_format(code) is not None,
+                    f"{label} saves {code!r}, which V4L2Output would refuse")
+
+    def test_resetting_puts_it_back_to_automatic(self):
+        from camaloop.core import v4l2
+
+        self.buttons()[v4l2.RGB24.label].setChecked(True)
+        APP.processEvents()
+        self.assertEqual(self.store["output_format"], "RGB3")
+
+        self.tab._reset()
+        APP.processEvents()
+        self.assertEqual(self.store["output_format"], v4l2.AUTO)
+        self.assertTrue(self.buttons()["Choose for me"].isChecked())
+
+
 if __name__ == "__main__":
     unittest.main()

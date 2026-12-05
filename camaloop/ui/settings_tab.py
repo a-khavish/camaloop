@@ -34,6 +34,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from ..core import v4l2
 from ..core.settings import CONFIG_DIR, SETTINGS_FILE, Settings
 from . import theme
 from .widgets import heading, panel
@@ -46,6 +47,7 @@ class SettingsTab(QScrollArea):
     log = pyqtSignal(str)
     lock_changed = pyqtSignal(bool)
     tray_changed = pyqtSignal(bool)
+    output_format_changed = pyqtSignal(str)
 
     def __init__(self, settings: Settings, parent=None):
         super().__init__(parent)
@@ -64,6 +66,7 @@ class SettingsTab(QScrollArea):
         self._build_closing()
         self._build_startup()
         self._build_window()
+        self._build_output_format()
         self._build_files()
         self._build_reset()
         self.column.addStretch(1)
@@ -174,6 +177,48 @@ class SettingsTab(QScrollArea):
         note.setWordWrap(True)
         layout.addWidget(note)
 
+    def _build_output_format(self) -> None:
+        layout = self._section(
+            "What a virtual camera is fed",
+            "A virtual camera converts nothing: the bytes Camaloop writes are "
+            "the bytes the other application reads, so both ends have to agree "
+            "on what they mean. If the picture arrives with blue faces, that "
+            "application is reading RGB3 as though it were BGR3 - Chromium, "
+            "and anything built on it, does exactly that. Any of the YUV "
+            "formats sidesteps the question.",
+        )
+        self.format_group = QButtonGroup(self)
+        stored = self.settings["output_format"] or v4l2.AUTO
+
+        choices = [(v4l2.AUTO, "Choose for me",
+                    "Offers each format in turn and keeps the first the device "
+                    "accepts. YU12 first, RGB3 near-last.")]
+        choices += [(fmt.code, fmt.label, fmt.note) for fmt in v4l2.OUTPUT_FORMATS]
+
+        for value, label, note in choices:
+            button = QRadioButton(label)
+            button.setChecked(stored == value)
+            button.toggled.connect(
+                lambda checked, v=value: checked and self._set_output_format(v)
+            )
+            self.format_group.addButton(button)
+            layout.addWidget(button)
+
+            explanation = QLabel(note)
+            explanation.setProperty("role", "note")
+            explanation.setWordWrap(True)
+            explanation.setIndent(26)
+            layout.addWidget(explanation)
+
+        self.format_live_note = QLabel(
+            "A change takes hold within a frame or two. The format in use is "
+            "shown on the preview while the camera is shared."
+        )
+        self.format_live_note.setProperty("role", "note")
+        self.format_live_note.setWordWrap(True)
+        layout.addSpacing(4)
+        layout.addWidget(self.format_live_note)
+
     def _build_files(self) -> None:
         layout = self._section(
             "Photos and recordings",
@@ -215,6 +260,10 @@ class SettingsTab(QScrollArea):
     def _set(self, key: str, value) -> None:
         self.settings[key] = value
         self.log.emit(f"Setting saved: {key} = {value}")
+
+    def _set_output_format(self, code: str) -> None:
+        self._set("output_format", code)
+        self.output_format_changed.emit(code)
 
     def _on_tray(self, enabled: bool) -> None:
         self._set("tray_icon", enabled)
@@ -267,6 +316,11 @@ class SettingsTab(QScrollArea):
         self.autostart_box.blockSignals(True)
         self.autostart_box.setChecked(False)
         self.autostart_box.blockSignals(False)
+        for button in self.format_group.buttons():
+            button.blockSignals(True)
+            button.setChecked(button.text() == "Choose for me")
+            button.blockSignals(False)
+        self.output_format_changed.emit(self.settings["output_format"])
         for button in self.close_group.buttons():
             button.blockSignals(True)
             button.setChecked(button.text() == "Ask me each time")

@@ -260,6 +260,21 @@ reboot writes them into `/etc/modprobe.d/camaloop.conf` so they come back.
 A camera that another program has open cannot be removed; the list marks those
 as in use. On v4l2loopback older than 0.13 every change reloads the driver, so
 all virtual cameras must be idle at that moment.
+
+## What the camera is fed
+A virtual camera converts nothing. The bytes Camaloop writes are the bytes the
+other application reads, so both ends have to agree on what they mean. Not all
+of them do. Pick the format under "What a virtual camera is fed" on the
+Settings tab:
+
+- `YU12` is YUV 4:2:0. Every application reads it correctly, and it is what
+  Camaloop picks by itself.
+- `YUYV` is YUV 4:2:2, with more colour detail. Most real webcams send this.
+- `RGB3` loses no colour, but Chromium reads it as `BGR3`.
+- `BGR3` is `RGB3` with red and blue swapped, for an application that gets it
+  wrong.
+
+The badge on the preview shows which one is in use while you are sharing.
 """),
 
     ("When something goes wrong", """
@@ -267,6 +282,14 @@ all virtual cameras must be idle at that moment.
 Only one program can hold a camera at a time, so close anything else using it.
 If it is refused outright, add yourself to the video group and log back in:
 `sudo usermod -aG video $USER`
+
+## The picture is blue in the other application
+Red and blue have swapped: that application is reading an `RGB3` frame as
+though it were `BGR3`. Chromium does this, and so does anything built on it.
+The frame itself is fine, which the preview shows, and nothing in that
+application can correct it. Open the Settings tab and choose `YU12` under
+"What a virtual camera is fed". It takes hold within a frame or two, with no
+need to stop sharing first.
 
 ## The virtual camera is missing from another app
 Restart that application - most look for cameras only when they start. On
